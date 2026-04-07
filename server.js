@@ -19,22 +19,24 @@ io.on('connection', (socket) => {
         socket.roomId = roomId;
         socket.username = username;
 
-        // NEW: Server ab Current Time aur IsPlaying status yaad rakhega
+       
         if (!rooms[roomId]) {
             rooms[roomId] = {
                 participants: [],
-                currentVideoId: 'dQw4w9WgXcQ',
-                currentTime: 0,      // <--- NEW
-                isPlaying: false     // <--- NEW
+                currentVideoId: 'twq9qQBkvMc',
+                currentTime: 0,
+                isPlaying: false
             };
         }
 
+        // Add user to room
         rooms[roomId].participants = rooms[roomId].participants.filter(p => p.id !== socket.id);
         const hasHost = rooms[roomId].participants.some(p => p.role === 'Host');
         const role = hasHost ? 'Participant' : 'Host';
         rooms[roomId].participants.push({ id: socket.id, username, role });
 
-        // NEW: Naye user ko bolna ki seedha Host ke time par jump kare
+
+        // Force initial sync to the newly joined user
         socket.emit('sync_action', {
             action: 'initial_sync',
             videoId: rooms[roomId].currentVideoId,
@@ -50,16 +52,22 @@ io.on('connection', (socket) => {
         const { roomId, action, videoId, time } = data;
         const room = rooms[roomId];
 
-        // NEW: Jab host kuch kare, toh server apna time update kar le
         if (room) {
-            if (action === 'change_video') room.currentVideoId = videoId;
+            // Store state in backend
+            if (action === 'change_video') {
+                room.currentVideoId = videoId;
+                room.currentTime = 0;
+                room.isPlaying = true;
+            }
             if (action === 'time_update' || action === 'seek') room.currentTime = time;
             if (action === 'play') room.isPlaying = true;
             if (action === 'pause') room.isPlaying = false;
         }
 
+        // Authorize action
         const user = room?.participants.find(p => p.id === socket.id);
         if (user?.role === 'Host' || user?.role === 'Moderator') {
+            // Send action to EVERYONE in the room EXCEPT the sender
             socket.to(roomId).emit('sync_action', data);
         }
     });
@@ -119,9 +127,5 @@ io.on('connection', (socket) => {
 });
 
 httpServer.listen(5000, () => console.log(`🚀 Server on port 5000`));
-
-
-
-
 
 
